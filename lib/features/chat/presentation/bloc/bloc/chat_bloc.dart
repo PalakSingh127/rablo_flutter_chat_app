@@ -38,30 +38,61 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   final DeleteMessageUseCase _deleteMessageUseCase;
   final MarkMessagesReadUseCase _markMessagesReadUseCase;
   StreamSubscription? _messagesSubscription;
+  int _messagesRequestId = 0;
+  String? _activeChatKey;
 
   Future<void> _onMessagesRequested(
     MessagesRequested event,
     Emitter<ChatState> emit,
   ) async {
-    emit(const ChatLoading());
-    await _messagesSubscription?.cancel();
+    final requestId = ++_messagesRequestId;
+    final chatKey = _chatKey(event.currentUserId, event.otherUserId);
+    final isNewChat = chatKey != _activeChatKey;
+    _activeChatKey = chatKey;
+
+    if (isNewChat || state is! ChatLoaded) {
+      emit(const ChatLoaded(messages: []));
+    }
+
+    final previousSubscription = _messagesSubscription;
+    _messagesSubscription = null;
+    unawaited(previousSubscription?.cancel() ?? Future<void>.value());
+
     _messagesSubscription =
         _getMessagesUseCase(
           currentUserId: event.currentUserId,
           otherUserId: event.otherUserId,
-        ).listen((result) {
-          result.fold(
-            (failure) => add(MessagesFailed(failure.message)),
-            (messages) => add(MessagesUpdated(messages)),
-          );
-        });
+        ).listen(
+          (result) {
+            result.fold(
+              (failure) => add(
+                MessagesFailed(message: failure.message, requestId: requestId),
+              ),
+              (messages) => add(
+                MessagesUpdated(messages: messages, requestId: requestId),
+              ),
+            );
+          },
+          onError: (Object error) {
+            add(
+              MessagesFailed(message: error.toString(), requestId: requestId),
+            );
+          },
+        );
+  }
+
+  String _chatKey(String user1, String user2) {
+    final ids = [user1, user2]..sort();
+    return ids.join('_');
   }
 
   void _onMessagesUpdated(MessagesUpdated event, Emitter<ChatState> emit) {
+    if (event.requestId != _messagesRequestId) return;
     emit(ChatLoaded(messages: event.messages));
   }
 
   void _onMessagesFailed(MessagesFailed event, Emitter<ChatState> emit) {
+    if (event.requestId != _messagesRequestId) return;
     emit(ChatError(event.message));
   }
 

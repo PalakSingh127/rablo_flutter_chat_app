@@ -72,42 +72,56 @@ class _UsersPageState extends State<UsersPage> {
                   return const LoadingView();
                 }
                 if (state is UsersError) {
-                  return ErrorView(
-                    message: state.message,
-                    onRetry: () => context.read<UsersBloc>().add(
-                      UsersRequested(authState.user.uid),
+                  return _RefreshableUsersView(
+                    onRefresh: () => _refreshUsers(authState.user.uid),
+                    child: ErrorView(
+                      message: state.message,
+                      onRetry: () => context.read<UsersBloc>().add(
+                        UsersRequested(authState.user.uid),
+                      ),
                     ),
                   );
                 }
                 if (state is UsersLoaded) {
                   if (state.users.isEmpty) {
-                    return const EmptyView(
-                      title: 'No users yet',
-                      message: 'Create another account to start a chat.',
+                    return _RefreshableUsersView(
+                      onRefresh: () => _refreshUsers(authState.user.uid),
+                      child: const EmptyView(
+                        title: 'No users yet',
+                        message: 'Create another account to start a chat.',
+                      ),
                     );
                   }
                   if (state.filteredUsers.isEmpty) {
-                    return const EmptyView(
-                      title: 'No matches',
-                      message: 'Try a different name, email, or mobile number.',
+                    return _RefreshableUsersView(
+                      onRefresh: () => _refreshUsers(authState.user.uid),
+                      child: const EmptyView(
+                        title: 'No matches',
+                        message:
+                            'Try a different name, email, or mobile number.',
+                      ),
                     );
                   }
-                  return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    itemCount: state.filteredUsers.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      return _UserTile(
-                        user: state.filteredUsers[index],
-                        currentUserId: authState.user.uid,
-                        unreadCount:
-                            state.unreadCounts[state
-                                .filteredUsers[index]
-                                .uid] ??
-                            0,
-                      );
-                    },
+                  return RefreshIndicator(
+                    onRefresh: () => _refreshUsers(authState.user.uid),
+                    child: ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      itemCount: state.filteredUsers.length,
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        return _UserTile(
+                          user: state.filteredUsers[index],
+                          currentUserId: authState.user.uid,
+                          unreadCount:
+                              state.unreadCounts[state
+                                  .filteredUsers[index]
+                                  .uid] ??
+                              0,
+                        );
+                      },
+                    ),
                   );
                 }
                 return const SizedBox.shrink();
@@ -115,6 +129,36 @@ class _UsersPageState extends State<UsersPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _refreshUsers(String currentUserId) async {
+    context.read<UsersBloc>().add(UsersRequested(currentUserId));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+  }
+}
+
+class _RefreshableUsersView extends StatelessWidget {
+  const _RefreshableUsersView({required this.onRefresh, required this.child});
+
+  final RefreshCallback onRefresh;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: child,
+            ),
+          );
+        },
       ),
     );
   }

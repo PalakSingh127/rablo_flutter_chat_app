@@ -40,11 +40,18 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
   Stream<List<MessageEntity>> watchMessages({
     required String currentUserId,
     required String otherUserId,
-  }) {
+  }) async* {
     final chatId = buildChatId(currentUserId, otherUserId);
-    return firestore
+    final chatRef = firestore
         .collection(FirestoreCollections.chats)
-        .doc(chatId)
+        .doc(chatId);
+
+    await chatRef.set({
+      'participants': [currentUserId, otherUserId]..sort(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    yield* chatRef
         .collection(FirestoreCollections.messages)
         .orderBy('timestamp')
         .snapshots()

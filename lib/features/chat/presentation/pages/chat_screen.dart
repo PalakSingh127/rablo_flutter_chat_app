@@ -92,36 +92,46 @@ class _ChatScreenState extends State<ChatScreen> {
                     return const LoadingView();
                   }
                   if (state is ChatError) {
-                    return ErrorView(
-                      message: state.message,
-                      onRetry: () => context.read<ChatBloc>().add(
-                        MessagesRequested(
-                          currentUserId: widget.currentUserId,
-                          otherUserId: widget.otherUser.uid,
+                    return _RefreshableChatView(
+                      onRefresh: _refreshMessages,
+                      child: ErrorView(
+                        message: state.message,
+                        onRetry: () => context.read<ChatBloc>().add(
+                          MessagesRequested(
+                            currentUserId: widget.currentUserId,
+                            otherUserId: widget.otherUser.uid,
+                          ),
                         ),
                       ),
                     );
                   }
                   if (state is ChatLoaded) {
                     if (state.messages.isEmpty) {
-                      return const EmptyView(
-                        title: 'No messages yet',
-                        message: 'Send the first message to start the chat.',
+                      return _RefreshableChatView(
+                        onRefresh: _refreshMessages,
+                        child: const EmptyView(
+                          title: 'No messages yet',
+                          message: 'Send the first message to start the chat.',
+                        ),
                       );
                     }
-                    return ListView.builder(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.all(16),
-                      itemCount: state.messages.length,
-                      itemBuilder: (context, index) {
-                        final message = state.messages[index];
-                        return ChatBubble(
-                          message: message,
-                          isMine: message.senderId == widget.currentUserId,
-                          onEdit: () => _showEditDialog(message),
-                          onDelete: () => _deleteMessage(message),
-                        );
-                      },
+                    return RefreshIndicator(
+                      onRefresh: _refreshMessages,
+                      child: ListView.builder(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(16),
+                        itemCount: state.messages.length,
+                        itemBuilder: (context, index) {
+                          final message = state.messages[index];
+                          return ChatBubble(
+                            message: message,
+                            isMine: message.senderId == widget.currentUserId,
+                            onEdit: () => _showEditDialog(message),
+                            onDelete: () => _deleteMessage(message),
+                          );
+                        },
+                      ),
                     );
                   }
                   return const SizedBox.shrink();
@@ -170,6 +180,16 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
     _messageController.clear();
+  }
+
+  Future<void> _refreshMessages() async {
+    context.read<ChatBloc>().add(
+      MessagesRequested(
+        currentUserId: widget.currentUserId,
+        otherUserId: widget.otherUser.uid,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
   }
 
   Future<void> _showEditDialog(MessageEntity message) async {
@@ -224,6 +244,31 @@ class _ChatScreenState extends State<ChatScreen> {
       _scrollController.position.maxScrollExtent,
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOut,
+    );
+  }
+}
+
+class _RefreshableChatView extends StatelessWidget {
+  const _RefreshableChatView({required this.onRefresh, required this.child});
+
+  final RefreshCallback onRefresh;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: child,
+            ),
+          );
+        },
+      ),
     );
   }
 }

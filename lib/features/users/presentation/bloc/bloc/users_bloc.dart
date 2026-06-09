@@ -34,22 +34,32 @@ class UsersBloc extends Bloc<UsersEvent, UsersState> {
     UsersRequested event,
     Emitter<UsersState> emit,
   ) async {
-    emit(const UsersLoading());
-    await _usersSubscription?.cancel();
-    await _unreadCountsSubscription?.cancel();
+    if (state is! UsersLoaded) {
+      emit(const UsersLoading());
+    }
+
+    final previousUsersSubscription = _usersSubscription;
+    final previousUnreadCountsSubscription = _unreadCountsSubscription;
+    _usersSubscription = null;
+    _unreadCountsSubscription = null;
+    unawaited(previousUsersSubscription?.cancel() ?? Future<void>.value());
+    unawaited(
+      previousUnreadCountsSubscription?.cancel() ?? Future<void>.value(),
+    );
+
     _usersSubscription = _getUsersUseCase(event.currentUserId).listen((result) {
       result.fold(
         (failure) => add(UsersFailed(failure.message)),
         (users) => add(UsersUpdated(users)),
       );
-    });
+    }, onError: (Object error) => add(UsersFailed(error.toString())));
     _unreadCountsSubscription = _getUnreadCountsUseCase(event.currentUserId)
         .listen((result) {
           result.fold(
-            (failure) => add(UsersFailed(failure.message)),
+            (_) => add(const UserUnreadCountsUpdated({})),
             (counts) => add(UserUnreadCountsUpdated(counts)),
           );
-        });
+        }, onError: (_) => add(const UserUnreadCountsUpdated({})));
   }
 
   void _onUsersSearchChanged(

@@ -83,19 +83,21 @@ class MessagesReadRequested extends ChatEvent {
 }
 
 class MessagesUpdated extends ChatEvent {
-  const MessagesUpdated(this.messages);
+  const MessagesUpdated({required this.messages, required this.requestId});
 
   final List<MessageEntity> messages;
+  final int requestId;
 
   @override
-  List<Object?> get props => [messages];
+  List<Object?> get props => [messages, requestId];
 }
 
 class MessagesFailed extends ChatEvent {
-  const MessagesFailed(this.message);
+  const MessagesFailed({required this.message, required this.requestId});
 
   final String message;
+  final int requestId;
 
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, requestId];
 }
